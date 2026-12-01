@@ -1,0 +1,25 @@
+# secrets (passwd.txt.example is the template to commit)
+passwd.txt
+
+# colcon build output
+ros_ws/build/
+ros_ws/install/
+ros_ws/log/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# maps: generated per site, kept local (maps/README.txt explains them)
+maps/*/
+
+# routes: backups written by the recorder
+routes/*.bak
+
+# editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
