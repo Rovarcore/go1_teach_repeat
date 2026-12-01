@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CycloneDDS for the LAPTOP: the SAME configuration as your zenoh_client.
+  To be used with ROS_LOCALHOST_ONLY=0 (see .env), i.e. like the rest of the PC.
+
+  Why (verified with the real zenoh bridges):
+  - with ROS_LOCALHOST_ONLY=1 CycloneDDS turns multicast off and looks for the
+    other processes on only 10 fixed ports of the PC: when more ROS processes
+    are running (RViz, Nav2, ros2 commands, ...) the container stops receiving
+    data from the bridge, while still "seeing" the topics;
+  - with ROS_LOCALHOST_ONLY=0 the container finds the bridge and the PC via
+    multicast, like the PC itself does: both receive the data.
+  - Interface given BY NAME (like name="eth0" on the Jetson): with autodetermine,
+    if docker0 is also active on the PC the choice becomes "arbitrary" and the
+    bridge and the nodes may end up on different interfaces.
+    On another PC, put the Wi-Fi interface name here (command: ip -br link).
+    USE THE SAME FILE FOR zenoh_client TOO.
+-->
+<CycloneDDS
+  xmlns="https://cdds.io/config"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd"
+>
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="wlp0s20f3" priority="default"
+        multicast="true" />
+      </Interfaces>
+      <AllowMulticast>default</AllowMulticast>
+      <MaxMessageSize>65500B</MaxMessageSize>
+    </General>
+    <Tracing>
+      <Verbosity>config</Verbosity>
+    </Tracing>
+  </Domain>
+</CycloneDDS>

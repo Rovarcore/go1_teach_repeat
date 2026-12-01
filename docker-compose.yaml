@@ -1,0 +1,23 @@
+# Alternative to run.sh:  xhost +local:docker && docker compose run --rm nav
+services:
+  nav:
+    container_name: go1_route_nav_container
+    image: go1_route_nav:latest
+    network_mode: "host"
+    ipc: host
+    tty: true
+    stdin_open: true
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID}
+      - ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=/cyclonedds_config.xml
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ./cyclonedds_config.xml:/cyclonedds_config.xml:ro
+      - ./bash_aliases.sh:/home/admin/.go1_nav_aliases:ro
+      - ./config:/home/admin/config
+      - ./maps:/home/admin/maps
+      - ./routes:/home/admin/routes
