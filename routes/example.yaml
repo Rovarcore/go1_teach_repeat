@@ -1,0 +1,11 @@
+# Example of a hand-written route (coordinates in meters, in the map frame).
+# A few points are enough: route_follower interpolates them every 5 cm.
+# start_pose = where you place the dog at the start (used by AMCL to localize it).
+# If missing, the first point is used, facing the second one.
+closed: true
+start_pose: {x: 0.0, y: 0.0, yaw: 0.0}
+waypoints:
+  - [0.0, 0.0]
+  - [3.0, 0.0]
+  - [3.0, 2.0]
+  - [0.0, 2.0]
