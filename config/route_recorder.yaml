@@ -1,0 +1,25 @@
+# =============================================================================
+#  route_recorder parameters
+#  output_file and source are set by the launch file (route:=..., source:=...).
+# =============================================================================
+route_recorder:
+  ros__parameters:
+    map_frame: map
+    base_frame: base_link
+    min_spacing: 0.10        # [m] one point every 10 cm
+    sample_rate: 20.0        # [Hz] pose sampling rate ('tf' mode)
+    closed: auto             # auto | true | false
+    closed_threshold: 0.6    # [m] in 'auto': ending within 60 cm of the start = loop
+
+    # --- teach & repeat ('tf' mode): also record speed, stops and turns in place ---
+    record_timing: true      # false = points only (old behaviour)
+    odom_frame: odom         # speed and stops are measured on the odometry (smooth)
+    rotation_center_x: -0.05 # [m] dog rotation center relative to base_link (forward +):
+                             # a turn in place does not look like walking
+    stop_speed: 0.04         # [m/s] below this the dog is standing still...
+    move_speed: 0.07         # [m/s] ...and above this it walks again (hysteresis)
+    still_window: 1.0        # [s] window used to decide "standing still" (rejects the sway)
+    speed_window: 0.5        # [s] window used to measure the walking speed
+    min_station_time: 0.8    # [s] shorter stops without turns are ignored
+    turn_rate: 0.10          # [rad/s] above this, while standing, the dog is turning
+    min_turn_deg: 5.0        # [deg] smaller turns count as waiting

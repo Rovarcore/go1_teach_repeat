@@ -1,0 +1,184 @@
+# =============================================================================
+#  Nav2 parameters for the Go1 Air "fixed route" demo
+#
+#  Nav2 nodes used (only these, no planner/bt_navigator/route_server):
+#    map_server        -> publishes the map saved with SLAM Toolbox
+#    amcl              -> localizes the dog in the map (TF map -> odom)
+#    controller_server -> follows the path sent by route_follower
+#                         (Regulated Pure Pursuit) and publishes cmd_vel_nav
+#
+#  Frames (from the wrapper on the dog):  odom -> base_link (KISS-ICP), base_link -> rslidar (static)
+#  NOTE: base_link coincides with the LiDAR, i.e. it sits on the dog's back.
+#
+#  Golden rule for the UNSYNCHRONIZED dog/laptop clocks:
+#  everything stamped by the dog stays "in LiDAR time";
+#  do not use nodes that compare those stamps with the laptop clock
+#  (e.g. collision_monitor) and keep observation_persistence at 0.0.
+# =============================================================================
+
+map_server:
+  ros__parameters:
+    use_sim_time: false
+    yaml_filename: ""          # set by the launch file (map:=... argument)
+    topic_name: map
+    frame_id: map
+
+amcl:
+  ros__parameters:
+    use_sim_time: false
+    global_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_link
+    scan_topic: scan
+    tf_broadcast: true
+    # map->odom is "future dated" by this amount relative to the scan
+    transform_tolerance: 0.5
+
+    # Motion model: a quadruped can slide sideways -> Omni.
+    # KISS-ICP odometry is good, so the noise terms (alpha) are low.
+    robot_model_type: "nav2_amcl::OmniMotionModel"
+    alpha1: 0.1
+    alpha2: 0.1
+    alpha3: 0.1
+    alpha4: 0.1
+    alpha5: 0.1
+
+    # Laser model (scan from pointcloud_to_laserscan, ~8 m range)
+    laser_model_type: "likelihood_field"
+    laser_min_range: 0.35
+    laser_max_range: 8.0
+    laser_likelihood_max_dist: 2.0
+    max_beams: 90
+    sigma_hit: 0.2
+    z_hit: 0.5
+    z_short: 0.05
+    z_max: 0.05
+    z_rand: 0.5
+    lambda_short: 0.1
+    do_beamskip: false
+
+    # Particle filter
+    min_particles: 500
+    max_particles: 3000
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    # update often: the dog moves slowly
+    update_min_d: 0.10
+    update_min_a: 0.10
+    save_pose_rate: 0.5
+
+    # The initial pose is sent by route_follower from the route's start_pose.
+    # While recording, give it with "2D Pose Estimate" in RViz
+    # (or with the launch arguments initial_x/y/yaw).
+    set_initial_pose: false
+    always_reset_initial_pose: false
+    first_map_only: false
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0
+    # cmd_processor on the dog zeroes the velocity if no cmd_vel arrives for 250 ms:
+    # 20 Hz leaves plenty of margin even over Wi-Fi
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5      # the controller does not use lateral velocity
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    odom_topic: /kiss/odometry
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3
+      movement_time_allowance: 20.0
+
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      stateful: true
+      # arrival accuracy at pivot points and at the end of the route
+      xy_goal_tolerance: 0.10
+      yaw_goal_tolerance: 6.28         # heading does not matter at the end of the route
+
+    FollowPath:
+      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      # --- speed (kept low: small space with people) ---
+      desired_linear_vel: 0.25
+      min_approach_linear_velocity: 0.08
+      approach_velocity_scaling_dist: 0.5
+      use_regulated_linear_velocity_scaling: true   # slows down in curves
+      regulated_linear_scaling_min_radius: 0.8
+      regulated_linear_scaling_min_speed: 0.12
+      # --- tracking: short lookahead = route followed closely ---
+      lookahead_dist: 0.5
+      min_lookahead_dist: 0.35
+      max_lookahead_dist: 0.7
+      lookahead_time: 1.5
+      use_velocity_scaled_lookahead_dist: false
+      use_interpolation: true
+      # --- in-place rotation (at pivot points and when the dog is misaligned) ---
+      use_rotate_to_heading: true
+      rotate_to_heading_min_angle: 0.35  # rotate in place until aligned with the route
+      rotate_to_heading_angular_vel: 0.6
+      # HIGH on purpose: when rotating in place RPP accelerates starting from the
+      # MEASURED angular velocity, but /kiss/odometry has no velocity (always 0): with 1.5
+      # the rotation got stuck at 1.5*0.05 = 0.075 rad/s and after 20 s it failed with
+      # "Failed to make progress". The Go1 already ramps its velocity on its own.
+      max_angular_accel: 12.0
+      allow_reversing: false
+      # --- obstacles: handled by route_follower (stop & wait), not by RPP ---
+      use_collision_detection: false
+      use_cost_regulated_linear_velocity_scaling: false
+      max_allowed_time_to_collision_up_to_carrot: 1.0
+      # --- misc ---
+      transform_tolerance: 0.5
+      # route_follower sends short segments starting at the dog: a short search is enough
+      max_robot_pose_search_dist: 1.5
+
+# Local costmap: required by controller_server. Here it is only used to
+# visualize obstacles; stopping is decided by route_follower.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 4
+      height: 4
+      resolution: 0.05
+      transform_tolerance: 0.5
+      # Go1 footprint relative to base_link (= LiDAR); check it on your dog
+      footprint: "[[0.30, 0.17], [0.30, -0.17], [-0.40, -0.17], [-0.40, 0.17]]"
+      plugins: ["obstacle_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          marking: true
+          clearing: true
+          # 0.0 = keep only the latest scan: REQUIRED with unsynchronized clocks
+          observation_persistence: 0.0
+          expected_update_rate: 0.0
+          inf_is_valid: false
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 3.5
+          obstacle_min_range: 0.0
+          raytrace_max_range: 4.0
+          raytrace_min_range: 0.0
+      always_send_full_costmap: true

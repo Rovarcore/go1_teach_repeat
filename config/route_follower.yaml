@@ -1,0 +1,103 @@
+# =============================================================================
+#  route_follower parameters (route following + stop on obstacles)
+#  route_file / laps / autostart are set by the launch file.
+# =============================================================================
+route_follower:
+  ros__parameters:
+    map_frame: map
+    base_frame: base_link
+    scan_topic: /scan
+    odom_topic: /kiss/odometry
+    cmd_in_topic: cmd_vel_nav        # controller_server output
+    cmd_out_topic: /cmd_vel          # to the dog (through zenoh)
+
+    # --- route ---
+    path_resolution: 0.05            # [m] resampling step
+    smoothing_window: 5              # moving average on recorded points (0 = off)
+    pivot_angle_deg: 80.0            # [deg] turns sharper than this (U-turns, sharp corners):
+                                     # the dog reaches them, turns in place, then goes on (180 = never)
+    max_start_offset: 1.0            # [m] max dog-to-route distance to start
+
+    # --- localization ---
+    set_initial_pose: true           # send the route's saved start_pose to AMCL
+    initial_pose_std_xy: 0.15        # [m] how much you trust the manual placement
+    initial_pose_std_yaw: 0.10       # [rad]
+    max_localization_std: 0.5        # [m] above this the dog stops (0 = disabled)
+
+    # --- sending the route to the controller (sliding window) ---
+    chunk_length: 3.0                # [m] length of each segment sent
+    resend_distance: 1.0             # [m] how often to send the next segment
+    progress_window: 1.5             # [m] forward search window for the position on the route
+    controller_id: FollowPath
+    goal_checker_id: general_goal_checker
+    retry_delay: 1.0                 # [s] wait before retrying if the controller fails
+
+    # --- obstacles (stop & wait, never go around) ---
+    stop_distance: 0.3               # [m] stopping distance from the dog's NOSE
+    front_offset: 0.30               # [m] distance base_link (LiDAR) -> nose
+    reaction_margin: 0.15            # [m] minimum reaction distance (Wi-Fi latency + braking)
+    reaction_time: 0.8               # [s] ...growing with the speed: speed * reaction_time
+                                     # (0.30 m/s -> 0.24 m). Measure the stop on the real dog!
+    corridor_half_width: 0.19        # [m] half width of the checked corridor
+    resume_extra_distance: 0.05      # [m] hysteresis: the corridor is longer before resuming
+    min_obstacle_points: 3           # scan points needed to call it an "obstacle"
+    block_confirm_scans: 2           # consecutive scans to confirm (noise rejection)
+    clear_hold_time: 2.0             # [s] the route must stay clear this long before resuming
+
+    # --- safety zone around the dog (sides, rear, in-place turns) ---
+    # Stops if anything is inside the zone, in any direction; resumes when the
+    # zone stays clear for clear_hold_time.
+    # While turning in place the zone also includes the circle swept by the
+    # body around the LiDAR (+ the smallest safety_* distance).
+    # The LiDAR cannot see closer than lidar_min_range: every zone edge must lie
+    # beyond it, or that side of the zone is blind (warning at startup).
+    # Values below = smallest zone that is still seen: every edge is >= 0.40 m
+    # from the LiDAR (>= 5 cm of visible band beyond the 0.35 m blind range).
+    # The route corridor only counts points OUTSIDE this zone (no double count).
+    safety_zone_enabled: true
+    safety_zone_shape: box           # box = separate distance per side | radial = circle
+    safety_hysteresis: 0.05          # [m] the zone must be clear slightly further out before resuming
+    lidar_min_range: 0.35            # [m] LiDAR blind range (driver: min_distance)
+
+    # 'box' shape: LINEAR distance from each side of the body
+    # (body size relative to the LiDAR: front = front_offset, rear = body_rear,
+    #  sides = body_half_width; check them on your dog)
+    # edges from the LiDAR: front 0.40, rear 0.45, sides 0.40; turning sweep ~0.49
+    safety_front: 0.10               # [m] beyond the nose (ahead the route corridor covers the rest)
+    safety_rear: 0.10                # [m] beyond the rear end
+    safety_left: 0.23                # [m] beyond the left side (side edge at 0.40 from the LiDAR)
+    safety_right: 0.23               # [m] beyond the right side
+    body_rear: 0.35                  # [m] LiDAR -> rear end of the body
+    body_half_width: 0.17            # [m] LiDAR axis -> side of the body (legs included)
+
+    # 'radial' shape: circle around the body center
+    # center halfway between nose (+0.30) and rear (-0.35); body corner at 0.37 m
+    safety_radius: 0.45              # [m] from the body center (~8 cm beyond the corners, edge >= 0.425 from the LiDAR)
+    safety_center_x: -0.025          # [m] body center relative to the LiDAR (forward +)
+
+    # --- teach & repeat (routes recorded with speed / stops / turns in place) ---
+    use_recorded_speed: true         # walk at the recorded speed (false = desired_linear_vel)
+    min_profile_speed: 0.08          # [m/s] lowest speed sent (recorded ~0 near the stops)
+    speed_lookahead: 0.10            # [m] use the lowest recorded speed this far ahead
+    disable_curvature_slowdown: true # RPP does not slow down again in curves (already recorded)
+    disable_approach_slowdown: true  # RPP does not slow down again before stops (already recorded)
+    teach_rotate_min_angle_deg: 0.0  # RPP turns in place only above this misalignment:
+                                     # tight recorded curves are walked, not split in small turns
+                                     # (0 = keep rotate_to_heading_min_angle of nav2_params.yaml)
+    use_stations: true               # replay recorded stops: waits and turns in place
+    odom_frame: odom                 # turns are measured on the odometry (no AMCL jumps)
+    turn_tolerance_deg: 3.0          # [deg] a turn is done when this close to the angle
+    turn_min_speed: 0.15             # [rad/s] lowest angular speed while finishing a turn
+    turn_default_speed: 0.5          # [rad/s] for turns written without a duration
+    turn_gain: 3.0                   # slows down in the last degrees of a turn
+    start_actions_radius: 0.30       # [m] start_actions only if the dog starts at the route start
+
+    # --- safety ---
+    scan_timeout: 0.5                # [s] no new scan -> stop
+    odom_timeout: 0.5                # [s] no new odometry -> stop
+    resume_hold_time: 1.0            # [s] sensors OK this long before resuming
+    max_linear_speed: 0.30           # [m/s] hard limit on the command to the dog
+                                     # (also caps the recorded speed)
+    max_angular_speed: 0.80          # [rad/s] (also caps the recorded turns)
+    control_rate: 20.0               # [Hz]
+    lifecycle_nodes: ["amcl", "controller_server"]
